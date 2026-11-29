@@ -82,16 +82,19 @@ def test_only_recognized_open_code_cases_are_imported():
     assert props[0]['open_code_violation_count']==1
 
 
-def test_foreclosure_upload_applies_one_month_window():
+def test_foreclosure_upload_preserves_dates_outside_discovery_window():
     soon = (date.today() + timedelta(days=7)).strftime("%m/%d/%Y")
     past = (date.today() - timedelta(days=1)).strftime("%m/%d/%Y")
     report, props = run([
         {'Property Address':'1 Main St','Sale Date':FUTURE_SALE},
         {'Property Address':'2 Main St','Sale Date':soon},
         {'Property Address':'3 Main St','Sale Date':past},
+        {'Property Address':'4 Main St'},
     ], 'pre_foreclosure')
-    assert report['accepted'] == 1 and report['rejected'] == 2
-    assert props[0]['situs_address'].startswith('1 Main St')
+    assert report['accepted'] == 4 and report['rejected'] == 0
+    assert props[1]['sale_date'] == soon
+    assert props[2]['sale_date'] == past
+    assert len(props) == 4
 
 
 def test_probate_upload_applies_filed_date_window():
