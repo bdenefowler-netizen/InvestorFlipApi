@@ -350,7 +350,7 @@ async def upsert_import_records(
     max_tad_lookups:int=25,
 )->Dict[str,Any]:
     from import_matching import fill_county_identity
-    from importers.lead_selection import is_open_code_case, recent_probate, upcoming_foreclosure
+    from importers.lead_selection import is_open_code_case, recent_probate
     accepted=[]; rejected=[]; tad_lookups=0
     source_category=_category(source_name)
     for n,row in enumerate(rows,start=2):
@@ -359,9 +359,8 @@ async def upsert_import_records(
             if not is_open_code_case(status_row):
                 rejected.append({"row":n,"reason":"Code case is closed or has no recognized open status"})
                 continue
-        if source_category=="pre_foreclosure" and not upcoming_foreclosure(row):
-            rejected.append({"row":n,"reason":"Foreclosure sale must be at least one month out"})
-            continue
+        # Manual files preserve historical, near-term, and undated foreclosure
+        # evidence. The automated collector owns the one-month discovery filter.
         if source_category=="probate" and not recent_probate(row):
             rejected.append({"row":n,"reason":"Probate filed date must be within the last month"})
             continue
