@@ -75,11 +75,11 @@ def test_legal_mismatch_does_not_fall_back_to_wrong_address():
     assert props[0]['has_repair_notice']
 
 
-def test_only_recognized_open_code_cases_are_imported():
+def test_manual_upload_keeps_all_code_statuses():
     rows=[{'Violation_Address':f'{n} Main St','City':'Fort Worth','Violation_Current_Status':status} for n,status in enumerate(['Open','Closed','Unknown',''],100)]
     report, props = run(rows, 'code_violations')
-    assert report['accepted']==1 and report['rejected']==3
-    assert props[0]['open_code_violation_count']==1
+    assert report['accepted']==4 and report['rejected']==0
+    assert all(prop.get('has_code_violations') for prop in props)
 
 
 def test_foreclosure_upload_preserves_dates_outside_discovery_window():
@@ -97,7 +97,7 @@ def test_foreclosure_upload_preserves_dates_outside_discovery_window():
     assert len(props) == 4
 
 
-def test_probate_upload_applies_filed_date_window():
+def test_manual_upload_keeps_all_probate_dates():
     recent = date.today().strftime("%m/%d/%Y")
     old = (date.today() - timedelta(days=45)).strftime("%m/%d/%Y")
     future = (date.today() + timedelta(days=1)).strftime("%m/%d/%Y")
@@ -106,8 +106,8 @@ def test_probate_upload_applies_filed_date_window():
         {'Decedent Property Address':'2 Main St','Filed Date':old},
         {'Decedent Property Address':'3 Main St','Filed Date':future},
     ], 'probate')
-    assert report['accepted'] == 1 and report['rejected'] == 2
-    assert props[0]['situs_address'].startswith('1 Main St')
+    assert report['accepted'] == 3 and report['rejected'] == 0
+    assert len(props) == 3
 
 
 def test_probate_detail_fields_survive_upload():

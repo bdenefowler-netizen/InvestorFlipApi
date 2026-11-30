@@ -52,11 +52,12 @@ export default function AddScreen() {
   const choose = async () => {
     setError(null); setResult(null);
     const picked = await DocumentPicker.getDocumentAsync({
-      type: ["text/csv","application/csv","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/zip","application/x-zip-compressed"],
+      type: "*/*",
       copyToCacheDirectory: true, multiple: false,
     });
     if (picked.canceled || !picked.assets?.length) return;
     const a = picked.assets[0];
+    if (!/\.(csv|xls|xlsx|zip)$/i.test(a.name || "")) return setError("Choose a .csv, .xls, .xlsx, or .zip file.");
     if ((a.size || 0) > 300 * 1024 * 1024) return setError("File is over 300 MB. Split it into smaller uploads.");
     setFile({ uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size, file: (a as any).file });
   };
