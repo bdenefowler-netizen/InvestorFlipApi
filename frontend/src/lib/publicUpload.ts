@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import { API_BASE } from "./api";
 
 export type CountyUploadSource = "tad" | "tax" | "tax_lien" | "tax_auction" | "repair_notice" | "pre_foreclosure" | "probate" | "code_violations" | "owner";
@@ -112,11 +114,18 @@ function stageError(stage: string, error: unknown): Error {
   return new Error(`${stage}: ${message}`);
 }
 
+const NETWORK_FAILURE = /fetch failed|failed to fetch|network request failed|networkerror|load failed|timed? ?out|aborted/i;
+
+function isNetworkFailure(error: unknown): boolean {
+  return error instanceof Error && NETWORK_FAILURE.test(error.message);
+}
+
 async function fetchStage(stage: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(input, init);
   } catch (error) {
-    throw stageError(stage, error);
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    throw stageError(`${stage} (${target})`, error);
   }
 }
 
@@ -226,6 +235,21 @@ async function chunkedUpload(blob: Blob, uploadName: string): Promise<PublicUplo
   }
 }
 
+async function directUploadWithFallback(
+  asset: PublicUploadAsset,
+  source: CountyUploadSource,
+  uploadName: string,
+): Promise<PublicUploadResult> {
+  try {
+    return await directUpload(asset, source, uploadName);
+  } catch (error) {
+    if (!isNetworkFailure(error)) throw error;
+    const blob = await ensureBlob(asset).catch(() => null);
+    if (!blob || blob.size === 0) throw error;
+    return chunkedUpload(blob, uploadName);
+  }
+}
+
 export async function uploadCountyFile(
   asset: PublicUploadAsset,
   source: CountyUploadSource,
@@ -233,15 +257,20 @@ export async function uploadCountyFile(
   const originalName = asset.name || "county-import.xlsx";
   const uploadName = `${SOURCE_PREFIX[source]}__${originalName}`;
   const knownSize = asset.file?.size ?? asset.size ?? null;
+  const needsBlob = Platform.OS === "web" || knownSize === null;
 
-  if (knownSize !== null && knownSize <= CHUNK_THRESHOLD_BYTES) {
-    return directUpload(asset, source, uploadName);
+  if (needsBlob) {
+    const blob = await ensureBlob(asset);
+    if (blob.size <= CHUNK_THRESHOLD_BYTES) {
+      return directUploadWithFallback({ ...asset, file: blob, size: blob.size }, source, uploadName);
+    }
+    return chunkedUpload(blob, uploadName);
+  }
+
+  if (knownSize <= CHUNK_THRESHOLD_BYTES) {
+    return directUploadWithFallback(asset, source, uploadName);
   }
 
   const blob = await ensureBlob(asset);
-  if (blob.size <= CHUNK_THRESHOLD_BYTES) {
-    return directUpload({ ...asset, file: blob, size: blob.size }, source, uploadName);
-  }
-
   return chunkedUpload(blob, uploadName);
 }
